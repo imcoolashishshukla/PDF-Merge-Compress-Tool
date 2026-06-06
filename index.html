@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PDF Merge & Compress Tool</title>
+
+<style>
+  body {
+    font-family: Arial;
+    max-width: 850px;
+    margin: auto;
+    padding: 20px;
+    background: #f4f4f4;
+  }
+
+  .box {
+    background: white;
+    padding: 20px;
+    border-radius: 10px;
+  }
+
+  h2 { text-align: center; }
+
+  .dropzone {
+    border: 2px dashed #2d6cdf;
+    padding: 25px;
+    text-align: center;
+    cursor: pointer;
+    background: #fafafa;
+    border-radius: 8px;
+  }
+
+  button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 10px;
+    border: none;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 6px;
+  }
+
+  .merge { background: #2d6cdf; }
+  .compress { background: #444; }
+
+  .list {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .item {
+    padding: 5px;
+    border-bottom: 1px solid #eee;
+  }
+
+  #status {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .note {
+    margin-top: 20px;
+    background: #fff3cd;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+</style>
+</head>
+
+<body>
+
+<div class="box">
+  <h2>PDF Merge & Compress Tool</h2>
+
+  <div class="dropzone" id="dropzone">
+    Drag & Drop PDFs here<br>or click to select
+  </div>
+
+  <input type="file" id="fileInput" multiple accept="application/pdf" style="display:none"/>
+
+  <button class="merge" onclick="mergePDFs()">Merge PDFs</button>
+  <button class="compress" onclick="compressPDF()">Compress PDF (Light)</button>
+  <button class="compress" onclick="clearAll()">Reset</button>
+
+  <div class="list" id="list"></div>
+  <div id="status"></div>
+
+  <div class="note">
+    <b>Note:</b><br>
+    • Merge combines multiple PDFs into one file<br>
+    • Light compress only optimizes structure (no image reduction)<br>
+    • Best for normal PDFs, not scanned images
+  </div>
+</div>
+
+<script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+
+<script>
+const { PDFDocument } = PDFLib;
+
+let filesStore = [];
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+const list = document.getElementById("list");
+const status = document.getElementById("status");
+
+dropzone.onclick = () => fileInput.click();
+
+fileInput.addEventListener("change", e => {
+  addFiles(e.target.files);
+  fileInput.value = "";
+});
+
+dropzone.addEventListener("dragover", e => e.preventDefault());
+
+dropzone.addEventListener("drop", e => {
+  e.preventDefault();
+  addFiles(e.dataTransfer.files);
+});
+
+function addFiles(files) {
+  filesStore = filesStore.concat(
+    Array.from(files).filter(f => f.type === "application/pdf")
+  );
+  render();
+}
+
+function render() {
+  list.innerHTML = filesStore.length
+    ? filesStore.map((f,i)=>`<div class="item">${i+1}. ${f.name}</div>`).join("")
+    : "<p>No files selected</p>";
+}
+
+/* ================= MERGE ================= */
+async function mergePDFs() {
+  if (filesStore.length < 2) {
+    status.innerText = "Select at least 2 PDFs.";
+    return;
+  }
+
+  const merged = await PDFDocument.create();
+
+  for (const file of filesStore) {
+    const bytes = await file.arrayBuffer();
+    const pdf = await PDFDocument.load(bytes);
+
+    const pages = await merged.copyPages(pdf, pdf.getPageIndices());
+    pages.forEach(p => merged.addPage(p));
+  }
+
+  download(await merged.save(), "merged.pdf");
+  status.innerText = "Merged successfully!";
+}
+
+/* ================= LIGHT COMPRESS ================= */
+async function compressPDF() {
+  if (filesStore.length !== 1) {
+    status.innerText = "Select exactly 1 PDF.";
+    return;
+  }
+
+  const pdf = await PDFDocument.load(await filesStore[0].arrayBuffer());
+
+  const out = await pdf.save({
+    useObjectStreams: true
+  });
+
+  download(out, "compressed.pdf");
+  status.innerText = "Light compression done!";
+}
+
+/* ================= RESET ================= */
+function clearAll() {
+  filesStore = [];
+  render();
+  status.innerText = "";
+}
+
+/* ================= DOWNLOAD ================= */
+function download(bytes, name) {
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+render();
+</script>
+
+</body>
+</html>
